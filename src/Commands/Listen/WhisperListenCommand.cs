@@ -44,7 +44,7 @@ public class WhisperListenCommand : Command
 
         var quantizationTypeOption = new Option<QuantizationType>("--quantizationType")
         {
-            DefaultValueFactory = _ => QuantizationType.NoQuantization,
+            DefaultValueFactory = _ => QuantizationType.Q4_0,
             Description = "The whisper model quantization type to use."
         };
 
