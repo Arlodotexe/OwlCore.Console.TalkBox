@@ -44,7 +44,42 @@ public static class WhisperDownloadHelpers
         if (ggmlModelStream.Length == 0)
         {
             await ggmlModelStream.DisposeAsync();
-            await whisperGgmlModelFile.DownloadWhisperModelAsync(modelType, quantizationType, cancellationToken);
+            try
+            {
+                await whisperGgmlModelFile.DownloadWhisperModelAsync(modelType, quantizationType, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                // Remove the zero-length placeholder this method just created, so the
+                // repository never accumulates empty decoy model files that mask future runs.
+                try
+                {
+                    await folder.DeleteAsync(whisperGgmlModelFile, cancellationToken);
+                }
+                catch (Exception deleteEx)
+                {
+                    // Cleanup failure must not mask the original download failure.
+                    System.Console.Error.WriteLine($"Failed to delete orphaned model placeholder file: {deleteEx.Message}");
+                }
+
+                // Surface the models that ARE available locally so an offline machine can
+                // pass a matching --modelType/--quantizationType pair instead of failing opaquely.
+                var availableModels = new List<string>();
+                await foreach (var availableFile in folder.GetFilesAsync(cancellationToken))
+                {
+                    if (availableFile.Name.EndsWith(".ggml", StringComparison.OrdinalIgnoreCase))
+                        availableModels.Add(availableFile.Name);
+                }
+
+                var availableModelsText = availableModels.Count > 0
+                    ? string.Join(", ", availableModels)
+                    : "(none)";
+                throw new InvalidOperationException(
+                    $"Failed to download whisper model 'whisper.{modelType}.{quantizationType}.ggml': {ex.Message} " +
+                    $"Locally available model files in the repository: {availableModelsText}. " +
+                    $"Pass matching --modelType/--quantizationType options or place the requested model file in the repository.",
+                    ex);
+            }
         }
 
         await ggmlModelStream.DisposeAsync();
